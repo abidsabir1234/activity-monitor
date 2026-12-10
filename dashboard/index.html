@@ -4,48 +4,107 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Activity Monitor — Dashboard</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Cpath d='M27 16h-5l-3 8-6-16-3 8H5' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
 <body>
+  <!-- Icon sprite (line icons, 24x24) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+      <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></symbol>
+      <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-3.6 3.1-6 7-6s7 2.4 7 6"/><path d="M16 3.4a4 4 0 0 1 0 9.2"/><path d="M22 21c0-2.9-1.7-5-4.5-5.7"/></symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></symbol>
+      <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+      <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+      <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></symbol>
+      <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></symbol>
+      <symbol id="i-trend" viewBox="0 0 24 24"><path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/></symbol>
+      <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15 9-6 6M9 9l6 6"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+      <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+      <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+      <symbol id="i-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></symbol>
+      <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M8 17V11M13 17V7M18 17v-4"/></symbol>
+    </defs>
+  </svg>
+
   <!-- Login -->
   <section id="login-view" class="login-wrap hidden">
-    <form id="login-form" class="card login-card">
-      <h1>Activity Monitor</h1>
-      <p class="muted">Sign in to the dashboard</p>
-      <label>Email <input type="email" name="email" required autocomplete="username"></label>
-      <label>Password <input type="password" name="password" required autocomplete="current-password"></label>
-      <button type="submit" class="btn primary">Sign in</button>
-      <p id="login-error" class="error"></p>
-    </form>
+    <div class="login-hero">
+      <div class="brand brand-light"><span class="brand-mark"><svg class="ic"><use href="#i-pulse"/></svg></span>Activity Monitor</div>
+      <div class="hero-copy">
+        <h1>See how your team's day really went.</h1>
+        <p>Live status, app and website usage, productivity and screenshots — all in one place.</p>
+        <ul class="hero-points">
+          <li><svg class="ic"><use href="#i-check"/></svg>Real-time online, idle and offline status</li>
+          <li><svg class="ic"><use href="#i-check"/></svg>Productivity scores from your own rules</li>
+          <li><svg class="ic"><use href="#i-check"/></svg>Alerts when someone is idle or goes offline</li>
+        </ul>
+      </div>
+      <div class="hero-foot">Employee Activity Monitor</div>
+    </div>
+    <div class="login-side">
+      <form id="login-form" class="login-card">
+        <h2>Welcome back</h2>
+        <p class="muted">Sign in to your dashboard</p>
+        <label>Email <input type="email" name="email" required autocomplete="username" placeholder="you@company.com"></label>
+        <label>Password <input type="password" name="password" required autocomplete="current-password" placeholder="••••••••"></label>
+        <button type="submit" class="btn primary block">Sign in</button>
+        <p id="login-error" class="error"></p>
+      </form>
+    </div>
   </section>
 
   <!-- App shell -->
   <div id="app-view" class="shell hidden">
     <aside class="sidebar">
-      <div class="brand">Activity Monitor</div>
+      <div class="brand"><span class="brand-mark"><svg class="ic"><use href="#i-pulse"/></svg></span>Activity Monitor</div>
+      <div class="nav-label">Menu</div>
       <nav id="nav">
-        <a href="#/overview" data-route="overview" data-manager>Overview</a>
-        <a href="#/me" data-route="me" data-employee>My activity</a>
-        <a href="#/alerts" data-route="alerts" data-manager>Alerts <span id="alert-badge" class="nav-badge hidden"></span></a>
-        <a href="#/employees" data-route="employees" data-manager>Employees</a>
-        <a href="#/categories" data-route="categories" data-manager>Productivity rules</a>
-        <a href="#/reports" data-route="reports" data-manager>Reports</a>
-        <a href="#/settings" data-route="settings">Settings</a>
+        <a href="#/overview" data-route="overview" data-manager><svg class="ic"><use href="#i-grid"/></svg><span>Overview</span></a>
+        <a href="#/me" data-route="me" data-employee><svg class="ic"><use href="#i-user"/></svg><span>My activity</span></a>
+        <a href="#/alerts" data-route="alerts" data-manager><svg class="ic"><use href="#i-bell"/></svg><span>Alerts</span><span id="alert-badge" class="nav-badge hidden"></span></a>
+        <a href="#/employees" data-route="employees" data-manager><svg class="ic"><use href="#i-users"/></svg><span>Employees</span></a>
+        <a href="#/categories" data-route="categories" data-manager><svg class="ic"><use href="#i-sliders"/></svg><span>Productivity rules</span></a>
+        <a href="#/reports" data-route="reports" data-manager><svg class="ic"><use href="#i-file"/></svg><span>Reports</span></a>
+        <a href="#/settings" data-route="settings"><svg class="ic"><use href="#i-gear"/></svg><span>Settings</span></a>
       </nav>
       <div class="sidebar-foot">
-        <div id="whoami" class="muted small"></div>
-        <button id="logout" class="btn small">Sign out</button>
+        <div class="me-card">
+          <span id="me-avatar" class="avatar"></span>
+          <div id="whoami"></div>
+        </div>
+        <button id="logout" class="btn ghost-dark block"><svg class="ic"><use href="#i-logout"/></svg>Sign out</button>
       </div>
     </aside>
     <main>
       <header class="topbar">
-        <h2 id="page-title"></h2>
+        <div>
+          <h2 id="page-title"></h2>
+          <p id="page-sub" class="muted"></p>
+        </div>
         <div class="topbar-actions">
-          <button id="prev-day" class="btn small" title="Previous day">&larr;</button>
-          <input type="date" id="date-picker">
-          <button id="next-day" class="btn small" title="Next day">&rarr;</button>
-          <button id="today" class="btn small">Today</button>
+          <div class="date-nav">
+            <button id="prev-day" class="icon-btn" title="Previous day"><svg class="ic"><use href="#i-left"/></svg></button>
+            <input type="date" id="date-picker">
+            <button id="next-day" class="icon-btn" title="Next day"><svg class="ic"><use href="#i-right"/></svg></button>
+          </div>
+          <button id="today" class="btn">Today</button>
         </div>
       </header>
       <div id="content"></div>
