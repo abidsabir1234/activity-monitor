@@ -1,17 +1,11 @@
-"""Entry point for cPanel "Setup Python App" (Phusion Passenger, WSGI).
+"""Passenger entry file. The real app is in activity_wsgi.py.
 
-cPanel runs WSGI apps; FastAPI is ASGI, so a2wsgi bridges the two.
-Background jobs (alerts, data cleanup) don't run here: add the cron jobs from DEPLOY_CPANEL.md.
+Don't set "Application startup file" to passenger_wsgi.py in cPanel: cPanel would then generate a
+passenger_wsgi.py that loads itself (RecursionError). Use activity_wsgi.py instead.
 """
 import os
 import sys
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(ROOT, "backend"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from a2wsgi import ASGIMiddleware  # noqa: E402
-
-from app.main import app, init_app  # noqa: E402
-
-init_app()
-application = ASGIMiddleware(app)
+from activity_wsgi import application  # noqa: E402,F401

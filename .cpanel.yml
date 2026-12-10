@@ -6,6 +6,6 @@ deployment:
   tasks:
     - 'export DEPLOYPATH="$HOME/activitymonitor"'
     - '/bin/mkdir -p "$DEPLOYPATH/tmp"'
-    - '/bin/cp -R backend dashboard agent passenger_wsgi.py requirements-cpanel.txt "$DEPLOYPATH/"'
+    - '/bin/cp -R backend dashboard agent activity_wsgi.py passenger_wsgi.py requirements-cpanel.txt "$DEPLOYPATH/"'
     - 'for PIP in "$HOME"/virtualenv/activitymonitor/*/bin/pip; do if [ -x "$PIP" ]; then "$PIP" install -q -r "$DEPLOYPATH/requirements-cpanel.txt"; fi; done'
     - '/bin/touch "$DEPLOYPATH/tmp/restart.txt"'
