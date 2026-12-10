@@ -511,7 +511,8 @@ const SETTING_FIELDS = [
   { key: "screenshot_interval_min", type: "int", label: "Screenshot every (minutes)", min: 1, max: 240 },
   { key: "idle_threshold_sec", type: "int", label: "Idle after no input for (seconds)", min: 30, max: 3600 },
   { key: "retention_days", type: "int", label: "Delete data older than (days)", min: 1, max: 3650 },
-  { section: "Working hours (server time)" },
+  { section: "Working hours" },
+  { key: "timezone", type: "text", label: "Company time zone (empty = server clock)", placeholder: "e.g. Asia/Karachi", list: "tz-list" },
   { key: "work_start", type: "time", label: "Work starts" },
   { key: "work_end", type: "time", label: "Work ends" },
   { key: "work_days", type: "days", label: "Work days" },
@@ -546,7 +547,7 @@ function settingInput(f, s, ro) {
       placeholder="${s.smtp_password_set ? "saved — leave empty to keep" : ""}" ${ro}></label>`;
   }
   const type = f.type === "int" ? "number" : f.type === "time" ? "time" : "text";
-  const extra = f.type === "int" ? `min="${f.min}" max="${f.max}" required` : "";
+  const extra = (f.type === "int" ? `min="${f.min}" max="${f.max}" required` : "") + (f.list ? ` list="${f.list}"` : "");
   return `<label>${f.label} <input type="${type}" name="${f.key}" value="${esc(v)}" ${extra} placeholder="${esc(f.placeholder || "")}" ${ro}></label>`;
 }
 
@@ -570,6 +571,12 @@ async function renderSettings() {
       ${isAdmin() ? "" : '<p class="muted small">Only an admin can change these.</p>'}
       <form id="settings">
         ${groups}
+        <datalist id="tz-list">${(Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone") : []).map((z) => `<option value="${z}">`).join("")}</datalist>
+        <p class="muted small" style="margin-top:10px">
+          Work hours and alerts use <strong>${esc(s.timezone || "the server clock")}</strong>: it is now <strong>${esc(s.company_time)}</strong> there
+          (server clock ${esc(s.server_time)}, your computer ${esc(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))}).
+          ${!s.timezone ? `Your time zone looks like <a href="#" id="use-my-tz">${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)}</a> — click to use it.` : ""}
+        </p>
         ${isAdmin() ? `<div style="display:flex;gap:8px;margin-top:16px">
           <button class="btn primary">Save settings</button>
           <button type="button" class="btn" id="test-email">Send test email</button></div>` : ""}
@@ -613,6 +620,11 @@ async function renderSettings() {
     if (!body.work_days) return toast("Select at least one work day", true);
     try { await api("/api/settings", { method: "PUT", body }); toast("Settings saved"); renderSettings(); }
     catch (err) { toast(err.message, true); }
+  });
+  $("#use-my-tz")?.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    $("#settings").elements.timezone.value = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    toast("Time zone filled in — click Save settings");
   });
   $("#test-email")?.addEventListener("click", async () => {
     try { await api("/api/alerts/test-email", { method: "POST" }); toast("Test email sent"); }

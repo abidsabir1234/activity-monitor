@@ -1,10 +1,13 @@
 import re
+from datetime import datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..alerts import company_now
 from ..database import get_db
 from ..models import CategoryRule, User
 from ..security import require_admin, require_manager
@@ -20,6 +23,7 @@ class SettingsIn(BaseModel):
     screenshot_interval_min: int | None = Field(default=None, ge=1, le=240)
     idle_threshold_sec: int | None = Field(default=None, ge=30, le=3600)
     retention_days: int | None = Field(default=None, ge=1, le=3650)
+    timezone: str | None = Field(default=None, max_length=64)
     work_start: str | None = None
     work_end: str | None = None
     work_days: str | None = None
@@ -44,6 +48,17 @@ class SettingsIn(BaseModel):
             raise ValueError("use HH:MM, e.g. 09:00")
         return v
 
+    @field_validator("timezone")
+    @classmethod
+    def _tz(cls, v):
+        if v is None or not v.strip():
+            return "" if v is not None else None
+        try:
+            ZoneInfo(v.strip())
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValueError("unknown time zone, use a name like Asia/Karachi or Europe/London")
+        return v.strip()
+
     @field_validator("work_days")
     @classmethod
     def _days(cls, v):
@@ -65,6 +80,8 @@ def _public(settings: dict) -> dict:
     """Never send the SMTP password back to the browser."""
     out = dict(settings)
     out["smtp_password_set"] = bool(out.pop("smtp_password"))
+    out["server_time"] = datetime.now().strftime("%H:%M")          # server's own clock
+    out["company_time"] = company_now(settings).strftime("%a %H:%M")  # clock used for work hours
     return out
 
 

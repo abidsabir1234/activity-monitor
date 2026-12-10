@@ -49,7 +49,8 @@ SETTINGS_SCHEMA: dict[str, tuple[type, object]] = {
     "screenshot_interval_min": (int, 10),
     "idle_threshold_sec": (int, 180),
     "retention_days": (int, 90),
-    # working hours (server's local time)
+    # working hours, in the company time zone (empty = the server's own clock)
+    "timezone": (str, ""),
     "work_start": (str, "09:00"),
     "work_end": (str, "18:00"),
     "work_days": (str, "1,2,3,4,5"),          # ISO weekdays, Monday = 1

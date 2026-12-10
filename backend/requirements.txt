@@ -3,3 +3,4 @@ uvicorn>=0.32
 sqlalchemy>=2.0.36
 pyjwt>=2.9
 python-multipart>=0.0.12
+tzdata>=2024.1

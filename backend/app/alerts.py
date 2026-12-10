@@ -1,6 +1,7 @@
 """Alert rules, checked every minute in the background, with optional email delivery.
 
-Rules (all thresholds editable in Settings, times use the server's local clock):
+Rules (all thresholds editable in Settings; times use the company time zone from Settings,
+or the server's clock if none is set):
   long_idle      employee's agent is running but there has been no input for N minutes (work hours)
   agent_offline  an agent that reported today stopped reporting for N minutes during work hours
   late_start     no activity at all N minutes after the work day started
@@ -8,8 +9,9 @@ Rules (all thresholds editable in Settings, times use the server's local clock):
 """
 import logging
 import smtplib
-from datetime import datetime, time, timedelta
+from datetime import datetime, time, timedelta, timezone
 from email.message import EmailMessage
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -32,6 +34,23 @@ KIND_LABELS = {
 def server_tz_offset() -> int:
     """Minutes to add to server local time to get UTC (same convention as JS getTimezoneOffset)."""
     return -int(datetime.now().astimezone().utcoffset().total_seconds() // 60)
+
+
+def company_tz_offset(settings: dict, now_utc: datetime | None = None) -> int:
+    """Offset of the company time zone from Settings (e.g. 'Asia/Karachi'); server clock if not set."""
+    name = (settings.get("timezone") or "").strip()
+    if name:
+        try:
+            now_utc = (now_utc or utcnow()).replace(tzinfo=timezone.utc)
+            return -int(now_utc.astimezone(ZoneInfo(name)).utcoffset().total_seconds() // 60)
+        except (ZoneInfoNotFoundError, ValueError):
+            log.warning("Unknown time zone %r in settings; using the server clock", name)
+    return server_tz_offset()
+
+
+def company_now(settings: dict) -> datetime:
+    """Current time in the company time zone (naive)."""
+    return utcnow() - timedelta(minutes=company_tz_offset(settings))
 
 
 def parse_hm(value: str) -> time:
@@ -63,7 +82,7 @@ def evaluate(db: Session, now: datetime | None = None, tz: int | None = None) ->
     if not s["alerts_enabled"]:
         return []
     now = now or utcnow()
-    tz = server_tz_offset() if tz is None else tz
+    tz = company_tz_offset(s, now) if tz is None else tz
     local_now = now - timedelta(minutes=tz)
     today = local_now.date()
     rng = resolve_day(today.isoformat(), tz)
