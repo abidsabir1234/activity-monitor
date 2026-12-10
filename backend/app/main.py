@@ -143,5 +143,14 @@ def health():
     return {"ok": True}
 
 
+@app.middleware("http")
+async def no_stale_dashboard(request, call_next):
+    """Make browsers/proxies re-check dashboard files so a redeploy shows up immediately."""
+    response = await call_next(request)
+    if not request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 # Dashboard (static files) is served last so /api routes take precedence.
 app.mount("/", StaticFiles(directory=DASHBOARD_DIR, html=True), name="dashboard")
