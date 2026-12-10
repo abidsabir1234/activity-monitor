@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Activity Monitor — Dashboard</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <!-- Login -->
+  <section id="login-view" class="login-wrap hidden">
+    <form id="login-form" class="card login-card">
+      <h1>Activity Monitor</h1>
+      <p class="muted">Sign in to the dashboard</p>
+      <label>Email <input type="email" name="email" required autocomplete="username"></label>
+      <label>Password <input type="password" name="password" required autocomplete="current-password"></label>
+      <button type="submit" class="btn primary">Sign in</button>
+      <p id="login-error" class="error"></p>
+    </form>
+  </section>
+
+  <!-- App shell -->
+  <div id="app-view" class="shell hidden">
+    <aside class="sidebar">
+      <div class="brand">Activity Monitor</div>
+      <nav id="nav">
+        <a href="#/overview" data-route="overview" data-manager>Overview</a>
+        <a href="#/me" data-route="me" data-employee>My activity</a>
+        <a href="#/alerts" data-route="alerts" data-manager>Alerts <span id="alert-badge" class="nav-badge hidden"></span></a>
+        <a href="#/employees" data-route="employees" data-manager>Employees</a>
+        <a href="#/categories" data-route="categories" data-manager>Productivity rules</a>
+        <a href="#/reports" data-route="reports" data-manager>Reports</a>
+        <a href="#/settings" data-route="settings">Settings</a>
+      </nav>
+      <div class="sidebar-foot">
+        <div id="whoami" class="muted small"></div>
+        <button id="logout" class="btn small">Sign out</button>
+      </div>
+    </aside>
+    <main>
+      <header class="topbar">
+        <h2 id="page-title"></h2>
+        <div class="topbar-actions">
+          <button id="prev-day" class="btn small" title="Previous day">&larr;</button>
+          <input type="date" id="date-picker">
+          <button id="next-day" class="btn small" title="Next day">&rarr;</button>
+          <button id="today" class="btn small">Today</button>
+        </div>
+      </header>
+      <div id="content"></div>
+    </main>
+  </div>
+
+  <div id="modal" class="modal hidden"><div class="modal-body"></div></div>
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

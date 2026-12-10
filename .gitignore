@@ -1,0 +1,24 @@
+# Private data - never commit (database, screenshots, secret key, admin login, certificates)
+backend/data/
+backend/certs/
+*.db
+*.pem
+secret.key
+
+# Python environments and caches
+.venv/
+.buildenv/
+__pycache__/
+*.pyc
+
+# Agent build output (the finished .exe IS committed so the dashboard can offer it for download)
+agent/build/
+agent/dist/*
+!agent/dist/ActivityMonitorAgent.exe
+
+# cPanel / Passenger runtime files
+stderr.log
+tmp/
+.htaccess
+
+*.tmp

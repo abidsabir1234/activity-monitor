@@ -1,0 +1,5 @@
+requests>=2.32
+psutil>=6.0
+mss>=9.0
+pillow>=11.0
+pystray>=0.19
