@@ -86,6 +86,15 @@ def set_settings(db: Session, updates: dict) -> None:
 
 # ---------------------------------------------------------------- categorization
 
+# macOS reports app names, not .exe names. Lets rules written for Windows also match the Mac version.
+MAC_APP_ALIASES = {
+    "code": "code.exe", "visual studio code": "code.exe", "intellij idea": "idea64.exe",
+    "microsoft excel": "excel.exe", "microsoft word": "winword.exe", "microsoft powerpoint": "powerpnt.exe",
+    "terminal": "windowsterminal.exe", "iterm2": "windowsterminal.exe", "steam": "steam.exe",
+    "google chrome": "chrome.exe", "firefox": "firefox.exe", "microsoft edge": "msedge.exe",
+}
+
+
 class Categorizer:
     """Window-title rules win over app rules (so 'YouTube' in Chrome beats 'chrome.exe')."""
 
@@ -100,6 +109,7 @@ class Categorizer:
         if key in self._cache:
             return self._cache[key]
         a, t = key[0].lower(), key[1].lower()
+        alias = MAC_APP_ALIASES.get(a, "")
         result = "neutral"
         for pattern, cat in self.title_rules:
             if pattern in t:
@@ -107,7 +117,7 @@ class Categorizer:
                 break
         else:
             for pattern, cat in self.app_rules:
-                if pattern in a:
+                if pattern in a or pattern in alias:
                     result = cat
                     break
         self._cache[key] = result

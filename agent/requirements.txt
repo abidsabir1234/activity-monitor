@@ -1,5 +1,7 @@
 requests>=2.32
-psutil>=6.0
+psutil>=6.0; sys_platform == "win32"
 mss>=9.0
 pillow>=11.0
 pystray>=0.19
+pyobjc-framework-Quartz>=10.0; sys_platform == "darwin"
+pyobjc-framework-Cocoa>=10.0; sys_platform == "darwin"

@@ -349,3 +349,10 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; font
 @keyframes spin { to { transform: rotate(360deg); } }
 pre.code { background: #0f172a; color: #e2e8f0; padding: 12px 14px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; }
 .steps li::marker { color: var(--accent); font-weight: 700; }
+
+/* OS tabs (agent install card) */
+.tabs { display: inline-flex; background: #f1f4f8; padding: 3px; border-radius: 10px; gap: 2px; }
+.tab { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 6px 12px; border-radius: 8px; font: inherit; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.tab .ic { width: 15px; height: 15px; }
+.tab:hover { color: var(--text); }
+.tab.active { background: #fff; color: var(--text); box-shadow: var(--shadow); }

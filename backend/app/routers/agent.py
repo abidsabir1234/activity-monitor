@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..config import AGENT_EXE, AGENT_SETTING_KEYS, MAX_SCREENSHOT_BYTES, SCREENSHOT_DIR
+from ..config import AGENT_EXE, AGENT_MAC, AGENT_SETTING_KEYS, MAX_SCREENSHOT_BYTES, SCREENSHOT_DIR
 from ..database import get_db
 from ..models import ActivityLog, Device, Screenshot, User, utcnow
 from ..security import get_current_user, get_device, new_device_key
@@ -143,11 +143,19 @@ async def upload_screenshot(
 @router.get("/download/info")
 def download_info(_: User = Depends(get_current_user)):
     exists = AGENT_EXE.exists()
-    return {"available": exists, "size": AGENT_EXE.stat().st_size if exists else 0}
+    info = {"available": exists, "size": AGENT_EXE.stat().st_size if exists else 0}
+    for key, path in AGENT_MAC.items():   # e.g. info["mac-arm"] = {"available": True, "size": ...}
+        info[key] = {"available": path.exists(), "size": path.stat().st_size if path.exists() else 0}
+    return info
 
 
 @router.get("/download")
-def download_agent(_: User = Depends(get_current_user)):
+def download_agent(platform: str = "windows", _: User = Depends(get_current_user)):
+    if platform in AGENT_MAC:
+        path = AGENT_MAC[platform]
+        if not path.exists():
+            raise HTTPException(404, "The Mac agent has not been built yet (GitHub Actions: Build Mac agent).")
+        return FileResponse(path, filename=path.name, media_type="application/zip")
     if not AGENT_EXE.exists():
         raise HTTPException(404, "Agent has not been built yet. Run agent\\build_agent.bat on the server.")
     return FileResponse(AGENT_EXE, filename="ActivityMonitorAgent.exe", media_type="application/octet-stream")

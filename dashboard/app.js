@@ -606,6 +606,43 @@ function settingInput(f, s, ro) {
   return `<label>${f.label} <input type="${type}" name="${f.key}" value="${esc(v)}" ${extra} placeholder="${esc(f.placeholder || "")}" ${ro}></label>`;
 }
 
+const mb = (bytes) => `${(bytes / 1048576).toFixed(1)} MB`;
+const agentUrl = (platform) => `/api/agent/download?platform=${platform}&token=${encodeURIComponent(state.token)}`;
+
+function winAgentSteps(dl) {
+  if (!dl.available) {
+    return `<p class="muted">${isManager() ? "The Windows installer hasn't been built yet. On a Windows PC, run <code>agent\\build_agent.bat</code>, then refresh this page." : "Ask your manager for the agent installer."}</p>`;
+  }
+  return `<ol class="steps">
+    <li><a class="btn primary small" href="${agentUrl("windows")}">${icon("download")}Download ActivityMonitorAgent.exe</a>
+      <span class="muted small">(${mb(dl.size)}, no Python needed)</span></li>
+    <li>Run it on the employee's PC. A window asks for the server address
+      <code>${esc(location.origin)}</code>, the employee's email and password.</li>
+    <li>Done — it runs in the background (icon near the clock) and starts automatically at every login.</li>
+  </ol>`;
+}
+
+function macAgentSteps(dl) {
+  const arm = dl["mac-arm"] || {}, intel = dl["mac-intel"] || {};
+  if (!arm.available && !intel.available) {
+    return `<p class="muted">${isManager() ? "The Mac app hasn't been built yet. It is built automatically on GitHub (Actions → <strong>Build Mac agent</strong>); then run <code>git pull</code> on the server and refresh this page." : "Ask your manager for the Mac app."}</p>`;
+  }
+  const btn = (k, info, label) => info.available
+    ? `<a class="btn ${k === "mac-arm" ? "primary" : ""} small" href="${agentUrl(k)}">${icon("download")}${label}</a> <span class="muted small">(${mb(info.size)})</span>` : "";
+  return `<ol class="steps">
+    <li><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        ${btn("mac-arm", arm, "Mac with Apple chip (M1–M4)")} ${btn("mac-intel", intel, "Mac with Intel chip")}</div>
+      <span class="muted small">Not sure? Apple menu (top-left) → <em>About This Mac</em>: "Chip: Apple M…" = Apple chip, "Processor: Intel" = Intel.</span></li>
+    <li>Open the downloaded zip and drag <strong>ActivityMonitorAgent</strong> into the <strong>Applications</strong> folder.</li>
+    <li>Open it from Applications. The first time, macOS says it can't check the app: click <em>Done</em>, then go to
+      <em>System Settings → Privacy &amp; Security</em>, scroll down and click <strong>Open Anyway</strong>.</li>
+    <li>Enter the server address <code>${esc(location.origin)}</code>, the employee's email and password.</li>
+    <li>When asked, allow <strong>Screen Recording</strong> (<em>System Settings → Privacy &amp; Security → Screen &amp; System Audio Recording</em>)
+      so window titles and screenshots work, then choose <em>Quit &amp; Reopen</em>.</li>
+    <li>Done — it runs in the menu bar at the top of the screen and starts automatically at every login.</li>
+  </ol>`;
+}
+
 async function renderSettings() {
   const [s, dl] = isManager()
     ? await Promise.all([api("/api/settings"), api("/api/agent/download/info")])
@@ -619,7 +656,6 @@ async function renderSettings() {
   }
   if (open) groups += "</div>";
 
-  const downloadUrl = `/api/agent/download?token=${encodeURIComponent(state.token)}`;
   $("#content").innerHTML = `
     ${s ? `<div class="card mb">
       <div class="card-head"><h3>System settings</h3>${isAdmin() ? "" : '<span class="sub">Only an admin can change these.</span>'}</div>
@@ -639,18 +675,15 @@ async function renderSettings() {
     </div>` : ""}
     <div class="grid half" style="align-items:start">
       <div class="card">
-        <div class="card-head"><h3>Install the agent on a PC</h3></div>
-        ${dl.available ? `
-          <ol class="steps">
-            <li><a class="btn primary small" href="${downloadUrl}">${icon("download")}Download ActivityMonitorAgent.exe</a>
-              <span class="muted small">(${(dl.size / 1048576).toFixed(1)} MB, no Python needed)</span></li>
-            <li>Run it on the employee's PC. A window asks for the server address
-              <code>${esc(location.origin)}</code>, the employee's email and password.</li>
-            <li>Done — it runs in the background (icon near the clock) and starts automatically at every login.</li>
-          </ol>`
-        : `<p class="muted">${isManager() ? "The installer hasn't been built yet. On the server, run <code>agent\\build_agent.bat</code>, then refresh this page." : "Ask your manager for the agent installer."}</p>
-          ${isManager() ? `<p class="muted small">Or with Python on the PC: <code>pip install -r requirements.txt</code> then <code>python agent.py</code> in the agent folder.</p>` : ""}`}
-        ${location.protocol === "https:" ? `<p class="muted small">This server uses HTTPS. If its certificate is self-signed, copy <code>backend\\certs\\cert.pem</code> next to the agent as <code>server_cert.pem</code>.</p>` : ""}
+        <div class="card-head"><h3>Install the agent</h3>
+          <div class="tabs" role="tablist">
+            <button type="button" class="tab" data-os="win">${icon("monitor")}Windows</button>
+            <button type="button" class="tab" data-os="mac">${icon("laptop")}Mac</button>
+          </div>
+        </div>
+        <div data-os-panel="win">${winAgentSteps(dl)}</div>
+        <div data-os-panel="mac">${macAgentSteps(dl)}</div>
+        ${location.protocol === "https:" ? `<p class="muted small">This server uses HTTPS. If its certificate is self-signed, copy <code>backend\\certs\\cert.pem</code> next to the agent as <code>server_cert.pem</code>, or on a Mac into <code>~/Library/Application Support/ActivityMonitor</code>.</p>` : ""}
       </div>
       <div class="card">
         <div class="card-head"><h3>Change my password</h3></div>
@@ -661,6 +694,13 @@ async function renderSettings() {
         </form>
       </div>
     </div>`;
+
+  const showOs = (os) => {
+    document.querySelectorAll("[data-os]").forEach((t) => t.classList.toggle("active", t.dataset.os === os));
+    document.querySelectorAll("[data-os-panel]").forEach((p) => p.classList.toggle("hidden", p.dataset.osPanel !== os));
+  };
+  document.querySelectorAll("[data-os]").forEach((t) => t.addEventListener("click", () => showOs(t.dataset.os)));
+  showOs(/Mac/i.test(navigator.userAgent) ? "mac" : "win");
 
   $("#settings")?.addEventListener("submit", async (ev) => {
     ev.preventDefault();

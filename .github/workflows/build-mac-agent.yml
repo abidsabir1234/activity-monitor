@@ -1,0 +1,62 @@
+# Builds the macOS agent on GitHub's Mac machines and commits the zips to agent/dist/,
+# so the dashboard (after "git pull" on the server) offers them for download.
+name: Build Mac agent
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "agent/agent.py"
+      - "agent/requirements.txt"
+      - "agent/build_agent_mac.sh"
+      - ".github/workflows/build-mac-agent.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-14          # Apple Silicon (M1-M4)
+            arch: arm
+          - runner: macos-15-intel    # Intel Macs
+            arch: intel
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build
+        run: bash agent/build_agent_mac.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-${{ matrix.arch }}
+          path: agent/dist/ActivityMonitorAgent-mac-${{ matrix.arch }}.zip
+
+  commit:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: built
+      - name: Commit the built zips
+        run: |
+          mkdir -p agent/dist
+          found=0
+          for f in built/*/*.zip; do [ -e "$f" ] && cp "$f" agent/dist/ && found=1; done
+          [ "$found" = 1 ] || { echo "No Mac build succeeded"; exit 1; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f agent/dist/ActivityMonitorAgent-mac-*.zip
+          git diff --cached --quiet && { echo "No changes"; exit 0; }
+          git commit -m "Build Mac agent [skip ci]"
+          git pull --rebase origin main
+          git push origin HEAD:main

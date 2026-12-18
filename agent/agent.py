@@ -1,5 +1,5 @@
 """
-Employee Activity Monitor - desktop agent (Windows).
+Employee Activity Monitor - desktop agent (Windows and macOS).
 
 Records the active application, window title and idle time, and optionally a
 screenshot every few minutes, and sends them to the monitoring server.
@@ -14,7 +14,6 @@ It does NOT record keystrokes, typed text, passwords or file contents.
 """
 import argparse
 import ctypes
-import ctypes.wintypes as wt
 import getpass
 import io
 import json
@@ -28,26 +27,38 @@ import webbrowser
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import psutil
 import requests
+
+IS_WIN = sys.platform == "win32"
+IS_MAC = sys.platform == "darwin"
+if IS_WIN:
+    import ctypes.wintypes as wt
+    import psutil
 
 VERSION = "1.0.0"
 APP_NAME = "Activity Monitor"
 FROZEN = getattr(sys, "frozen", False)
 PROGRAM_DIR = Path(sys.executable).parent if FROZEN else Path(__file__).resolve().parent
 
-DATA_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "ActivityMonitor"
+if IS_MAC:
+    DATA_DIR = Path.home() / "Library" / "Application Support" / "ActivityMonitor"
+else:
+    DATA_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "ActivityMonitor"
 CONFIG_FILE = DATA_DIR / "config.json"
 QUEUE_FILE = DATA_DIR / "queue.json"
 LOG_FILE = DATA_DIR / "agent.log"
 # For HTTPS with a self-signed certificate, put the server's cert.pem next to the agent as server_cert.pem.
-CERT_FILE = PROGRAM_DIR / "server_cert.pem"
+# On a Mac the program is inside the .app bundle, so the file goes into the data folder instead.
+CERT_FILE = (DATA_DIR if IS_MAC else PROGRAM_DIR) / "server_cert.pem"
 
 SAMPLE_SEC = 5          # how often the active window is checked
 FLUSH_SEC = 60          # how often data is sent to the server
 MAX_QUEUE = 20_000      # offline buffer cap (segments)
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_VALUE = "ActivityMonitorAgent"
+MAC_LABEL = "com.activitymonitor.agent"
+MAC_PLIST = Path.home() / "Library" / "LaunchAgents" / f"{MAC_LABEL}.plist"
+TRAY_WHERE = "the icon in the menu bar at the top of the screen" if IS_MAC else "icon near the clock"
 
 DEFAULT_SETTINGS = {"screenshots_enabled": False, "screenshot_interval_min": 10, "idle_threshold_sec": 180}
 
@@ -61,57 +72,119 @@ NOTICE = (
 
 log = logging.getLogger("agent")
 
-# ------------------------------------------------------------------ Windows APIs
+# ------------------------------------------------------------------ platform: Windows
 
-user32 = ctypes.WinDLL("user32", use_last_error=True)
-kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-kernel32.GetTickCount.restype = wt.DWORD
-kernel32.CreateMutexW.restype = wt.HANDLE
-user32.GetForegroundWindow.restype = wt.HWND
+if IS_WIN:
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GetTickCount.restype = wt.DWORD
+    kernel32.CreateMutexW.restype = wt.HANDLE
+    user32.GetForegroundWindow.restype = wt.HWND
 
+    class LASTINPUTINFO(ctypes.Structure):
+        _fields_ = [("cbSize", wt.UINT), ("dwTime", wt.DWORD)]
 
-class LASTINPUTINFO(ctypes.Structure):
-    _fields_ = [("cbSize", wt.UINT), ("dwTime", wt.DWORD)]
+    def idle_seconds() -> float:
+        """Seconds since the last keyboard/mouse input (not what was typed)."""
+        info = LASTINPUTINFO()
+        info.cbSize = ctypes.sizeof(info)
+        if not user32.GetLastInputInfo(ctypes.byref(info)):
+            return 0.0
+        return ((kernel32.GetTickCount() - info.dwTime) & 0xFFFFFFFF) / 1000.0
 
+    def foreground_window() -> tuple[str, str]:
+        """(process name, window title) of the window in front, or ('', '') if none."""
+        hwnd = user32.GetForegroundWindow()
+        if not hwnd:
+            return "", ""
+        length = user32.GetWindowTextLengthW(hwnd)
+        buf = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, buf, length + 1)
+        pid = wt.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        try:
+            name = psutil.Process(pid.value).name()
+        except (psutil.Error, ValueError):
+            name = "unknown"
+        return name, buf.value
 
-def idle_seconds() -> float:
-    """Seconds since the last keyboard/mouse input (not what was typed)."""
-    info = LASTINPUTINFO()
-    info.cbSize = ctypes.sizeof(info)
-    if not user32.GetLastInputInfo(ctypes.byref(info)):
-        return 0.0
-    return ((kernel32.GetTickCount() - info.dwTime) & 0xFFFFFFFF) / 1000.0
+    def message_box(text: str, title: str = APP_NAME, error: bool = False) -> None:
+        user32.MessageBoxW(None, text, title, 0x10 if error else 0x40)
 
+    _mutex = None
 
-def foreground_window() -> tuple[str, str]:
-    """(process name, window title) of the window in front, or ('', '') if none."""
-    hwnd = user32.GetForegroundWindow()
-    if not hwnd:
+    def already_running() -> bool:
+        """One agent per Windows user session."""
+        global _mutex
+        _mutex = kernel32.CreateMutexW(None, False, "Local\\ActivityMonitorAgent")
+        return ctypes.get_last_error() == 183  # ERROR_ALREADY_EXISTS
+
+# ------------------------------------------------------------------ platform: macOS
+
+elif IS_MAC:
+    import subprocess
+
+    _cg = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+    _cg.CGEventSourceSecondsSinceLastEventType.restype = ctypes.c_double
+    _cg.CGEventSourceSecondsSinceLastEventType.argtypes = [ctypes.c_int32, ctypes.c_uint32]
+
+    def idle_seconds() -> float:
+        """Seconds since the last keyboard/mouse input (combined session state, any input event)."""
+        return float(_cg.CGEventSourceSecondsSinceLastEventType(0, 0xFFFFFFFF))
+
+    def foreground_window() -> tuple[str, str]:
+        """(app name, window title) of the frontmost normal window.
+
+        Window titles need the "Screen Recording" permission (System Settings > Privacy & Security);
+        without it the app name is still recorded and the title is empty.
+        """
+        import Quartz
+        session = Quartz.CGSessionCopyCurrentDictionary() or {}
+        if session.get("CGSSessionScreenIsLocked"):
+            return "loginwindow", ""   # lock screen = idle
+        opts = Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements
+        for w in Quartz.CGWindowListCopyWindowInfo(opts, Quartz.kCGNullWindowID) or []:
+            owner = str(w.get("kCGWindowOwnerName") or "")
+            if w.get("kCGWindowLayer", 0) != 0 or not owner or owner in ("Window Server", "Dock"):
+                continue
+            bounds = w.get("kCGWindowBounds") or {}
+            if bounds.get("Width", 0) < 50 or bounds.get("Height", 0) < 50:
+                continue  # tiny helper windows
+            return owner, str(w.get("kCGWindowName") or "")
         return "", ""
-    length = user32.GetWindowTextLengthW(hwnd)
-    buf = ctypes.create_unicode_buffer(length + 1)
-    user32.GetWindowTextW(hwnd, buf, length + 1)
-    pid = wt.DWORD()
-    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-    try:
-        name = psutil.Process(pid.value).name()
-    except (psutil.Error, ValueError):
-        name = "unknown"
-    return name, buf.value
 
+    def message_box(text: str, title: str = APP_NAME, error: bool = False) -> None:
+        esc = lambda v: v.replace("\\", "\\\\").replace('"', '\\"')
+        icon = "stop" if error else "note"
+        subprocess.run(["osascript", "-e", f'display dialog "{esc(text)}" with title "{esc(title)}" '
+                        f'buttons {{"OK"}} default button 1 with icon {icon}'], capture_output=True)
 
-def message_box(text: str, title: str = APP_NAME, error: bool = False) -> None:
-    user32.MessageBoxW(None, text, title, 0x10 if error else 0x40)
+    def request_screen_permission() -> None:
+        """Ask once for Screen Recording (needed for window titles and screenshots on macOS 10.15+)."""
+        try:
+            import Quartz
+            if not Quartz.CGPreflightScreenCaptureAccess():
+                log.info("Asking for Screen Recording permission")
+                Quartz.CGRequestScreenCaptureAccess()
+        except Exception as e:  # older macOS / pyobjc: the prompt appears on the first screenshot instead
+            log.warning("Could not check Screen Recording permission: %s", e)
 
+    _lock_file = None
 
-_mutex = None
+    def already_running() -> bool:
+        """One agent per macOS user (exclusive lock on a file in the data folder)."""
+        import fcntl
+        global _lock_file
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        _lock_file = open(DATA_DIR / "agent.lock", "w")
+        try:
+            fcntl.flock(_lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return False
+        except OSError:
+            return True
 
-
-def already_running() -> bool:
-    """One agent per Windows user session."""
-    global _mutex
-    _mutex = kernel32.CreateMutexW(None, False, "Local\\ActivityMonitorAgent")
-    return ctypes.get_last_error() == 183  # ERROR_ALREADY_EXISTS
+else:
+    raise SystemExit("This agent supports Windows and macOS only.")
 
 
 def utcnow() -> datetime:
@@ -129,6 +202,8 @@ def startup_command() -> str:
 
 
 def set_startup(enabled: bool) -> None:
+    if IS_MAC:
+        return set_startup_mac(enabled)
     import winreg
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
         if enabled:
@@ -138,6 +213,19 @@ def set_startup(enabled: bool) -> None:
                 winreg.DeleteValue(key, RUN_VALUE)
             except FileNotFoundError:
                 pass
+
+
+def set_startup_mac(enabled: bool) -> None:
+    """Start at login via a per-user LaunchAgent (~/Library/LaunchAgents)."""
+    import plistlib
+    if not enabled:
+        MAC_PLIST.unlink(missing_ok=True)
+        return
+    args = [sys.executable] if FROZEN else [sys.executable, str(Path(__file__).resolve())]
+    MAC_PLIST.parent.mkdir(parents=True, exist_ok=True)
+    with open(MAC_PLIST, "wb") as f:
+        plistlib.dump({"Label": MAC_LABEL, "ProgramArguments": args, "RunAtLoad": True,
+                       "ProcessType": "Interactive", "LimitLoadToSessionType": "Aqua"}, f)
 
 
 # ------------------------------------------------------------------ tracking
@@ -172,7 +260,7 @@ class Tracker:
 
     def _record(self, now: datetime, app: str, title: str, idle_for: float) -> None:
         idle = idle_for >= self.idle_threshold
-        if not app or app.lower() == "lockapp.exe":   # no window / lock screen
+        if not app or app.lower() in ("lockapp.exe", "loginwindow"):   # no window / lock screen
             idle = True
         if idle:
             app, title = "Idle", ""
@@ -306,7 +394,7 @@ def register_gui(existing: dict | None, server: str | None, email: str | None) -
         try:
             result.update(api_register(v_server.get(), v_email.get(), v_pw.get()))
             messagebox.showinfo(APP_NAME, f"This computer is now registered for {result['user_name']}.\n\n"
-                                          "The agent runs in the background (icon near the clock).")
+                                          f"The agent runs in the background ({TRAY_WHERE}).")
             root.destroy()
         except RegistrationError as e:
             messagebox.showerror(APP_NAME, str(e))
@@ -316,6 +404,11 @@ def register_gui(existing: dict | None, server: str | None, email: str | None) -
     btn.grid(row=4, column=1, sticky="e", pady=(12, 0))
     root.bind("<Return>", submit)
     root.eval("tk::PlaceWindow . center")
+    if IS_MAC:  # menu-bar apps start in the background; bring the window to the front
+        root.lift()
+        root.attributes("-topmost", True)
+        root.after(500, lambda: root.attributes("-topmost", False))
+        root.focus_force()
     root.mainloop()
     if not result:
         sys.exit(0)
@@ -473,6 +566,19 @@ def run_with_tray(agent: Agent) -> None:
 
 # ------------------------------------------------------------------ main
 
+def self_test() -> None:
+    """Load everything the agent needs and read this computer's state once (used by the build scripts)."""
+    import tkinter
+
+    import mss  # noqa: F401
+    import pystray  # noqa: F401
+    from PIL import Image  # noqa: F401
+    tkinter.Tcl()
+    make_icon_image()
+    app, title = foreground_window()
+    print(f"self-test OK: app={app!r} title_length={len(title)} idle={idle_seconds():.1f}s", flush=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Employee Activity Monitor agent")
     parser.add_argument("--register", action="store_true", help="register this computer again")
@@ -483,8 +589,11 @@ def main() -> None:
     parser.add_argument("--no-startup", action="store_true", help="don't start automatically at login")
     parser.add_argument("--uninstall", action="store_true", help="remove auto-start and registration")
     parser.add_argument("--verbose", action="store_true")
+    parser.add_argument("--self-test", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--version", action="version", version=VERSION)
     args = parser.parse_args()
+    if args.self_test:
+        return self_test()
 
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     handlers: list[logging.Handler] = [logging.FileHandler(LOG_FILE, encoding="utf-8")]
@@ -497,15 +606,23 @@ def main() -> None:
         set_startup(False)
         for f in (CONFIG_FILE, QUEUE_FILE):
             f.unlink(missing_ok=True)
-        msg = "Auto-start and this computer's registration were removed. Stop the running agent in Task Manager if needed."
+        msg = ("Auto-start and this computer's registration were removed. "
+               + ("Restart the Mac (or quit the agent in Activity Monitor) to stop it now." if IS_MAC
+                  else "Stop the running agent in Task Manager if needed."))
         print(msg) if sys.stdout else message_box(msg)
         return
 
     if already_running():
         if sys.stdout is None:
-            message_box("The activity agent is already running (see the icon near the clock).")
+            message_box(f"The activity agent is already running (see {TRAY_WHERE}).")
         else:
             print("The activity agent is already running.")
+        return
+
+    if IS_MAC and FROZEN and "/AppTranslocation/" in sys.executable:
+        # macOS runs downloaded apps from a temporary read-only copy until they are moved.
+        message_box("Please move ActivityMonitorAgent into the Applications folder first "
+                    "(drag it there in Finder), then open it from Applications.", error=True)
         return
 
     cfg = load_json(CONFIG_FILE, None)
@@ -518,6 +635,9 @@ def main() -> None:
                 log.info("Auto-start at login enabled")
             except OSError as e:
                 log.warning("Could not enable auto-start: %s", e)
+
+    if IS_MAC:
+        request_screen_permission()
 
     agent = Agent(cfg)
     if sys.stdout is not None:

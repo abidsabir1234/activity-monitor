@@ -38,6 +38,11 @@ MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024
 
 # Built agent executable offered for download on the dashboard (created by agent/build_agent.bat).
 AGENT_EXE = PROJECT_DIR / "agent" / "dist" / "ActivityMonitorAgent.exe"
+# macOS agent zips (built on GitHub's Macs by .github/workflows/build-mac-agent.yml).
+AGENT_MAC = {
+    "mac-arm": PROJECT_DIR / "agent" / "dist" / "ActivityMonitorAgent-mac-arm.zip",
+    "mac-intel": PROJECT_DIR / "agent" / "dist" / "ActivityMonitorAgent-mac-intel.zip",
+}
 
 # Optional HTTPS certificate (created by make_cert.bat); run_server.bat uses it automatically.
 CERT_DIR = BASE_DIR / "certs"

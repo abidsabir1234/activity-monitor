@@ -70,6 +70,12 @@ pip install -r requirements.txt
 python agent.py
 ```
 
+**Mac:** download the zip for the Mac's chip (Apple or Intel) from **Settings → Install the agent → Mac** and
+follow the steps shown there (move to Applications, *Open Anyway*, allow *Screen Recording*). GitHub builds the
+Mac app automatically whenever the agent changes (`.github/workflows/build-mac-agent.yml`). To build it yourself,
+run `agent/build_agent_mac.sh` on a Mac. Its data is in `~/Library/Application Support/ActivityMonitor/`, and
+`server_cert.pem` also goes there.
+
 **Agent commands** (`ActivityMonitorAgent.exe` or `python agent.py`):
 
 | Command | Does |
@@ -143,7 +149,7 @@ backend/app/
   security.py            password hashing, tokens, device keys, permissions, login lockout
   routers/               auth, agent, employees, alerts, admin (settings/rules), reports
 backend/make_cert.bat    create an HTTPS certificate
-agent/agent.py           Windows agent (tray icon, auto-start, offline buffer)
+agent/agent.py           Windows + macOS agent (tray icon, auto-start, offline buffer)
 agent/build_agent.bat    build ActivityMonitorAgent.exe
 dashboard/               index.html, app.js, styles.css (no build step)
 ```
