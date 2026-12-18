@@ -631,7 +631,7 @@ function macAgentSteps(dl) {
     ? `<a class="btn ${k === "mac-arm" ? "primary" : ""} small" href="${agentUrl(k)}">${icon("download")}${label}</a> <span class="muted small">(${mb(info.size)})</span>` : "";
   return `<ol class="steps">
     <li><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        ${btn("mac-arm", arm, "Mac with Apple chip (M1–M4)")} ${btn("mac-intel", intel, "Mac with Intel chip")}</div>
+        ${btn("mac-arm", arm, "Mac with Apple chip (M series)")} ${btn("mac-intel", intel, "Mac with Intel chip")}</div>
       <span class="muted small">Not sure? Apple menu (top-left) → <em>About This Mac</em>: "Chip: Apple M…" = Apple chip, "Processor: Intel" = Intel.</span></li>
     <li>Open the downloaded zip and drag <strong>ActivityMonitorAgent</strong> into the <strong>Applications</strong> folder.</li>
     <li>Open it from Applications. The first time, macOS says it can't check the app: click <em>Done</em>, then go to
